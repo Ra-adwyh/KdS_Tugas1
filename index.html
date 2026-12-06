@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Himatika Console — Simulasi CRUD MySQL + Stream XOR</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    code, pre, .font-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Header -->
+    <header class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+              Ketua Himatika · Rabiah Al-Adawiyah
+            </span>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+              Simulasi MySQL · Stream XOR (Nonce + SHA-256)
+            </span>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Himatika Console
+          </h1>
+          <p class="text-sm text-slate-600">
+            Kelola absensi agenda, pembagian tugas, dan arsip kegiatan dengan enkripsi kolom simetris sebelum masuk ke MySQL.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-export-sql" type="button"
+            class="px-3.5 py-2 rounded-xl text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition">
+            Ekspor .SQL
+          </button>
+          <button id="btn-reset-data" type="button"
+            class="px-3.5 py-2 rounded-xl text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition">
+            Reset Contoh
+          </button>
+          <button id="btn-open-create" type="button"
+            class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition">
+            + Tambah Data
+          </button>
+        </div>
+      </div>
+
+      <!-- Key & Storage Mode Bar -->
+      <div class="mt-4 pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="md:col-span-5">
+          <label for="secret-key-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            Kunci Simetris Ketua (XOR Seed)
+          </label>
+          <div class="flex gap-2">
+            <input id="secret-key-input" type="text" value="HIMATIKA-2026-KETUA-KUNCI"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono" />
+            <button id="btn-wrong-key" type="button"
+              class="shrink-0 px-3 py-2 rounded-xl text-xs font-semibold border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 transition">
+              Uji Salah Kunci
+            </button>
+          </div>
+        </div>
+
+        <div class="md:col-span-4">
+          <span class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            Tampilan Kolom Sensitif
+          </span>
+          <div class="inline-flex w-full rounded-xl bg-slate-100 p-1 border border-slate-200">
+            <button id="mode-decrypted" type="button"
+              class="w-1/2 py-1.5 rounded-lg text-xs font-semibold transition">
+              Dekripsi (Ketua)
+            </button>
+            <button id="mode-ciphertext" type="button"
+              class="w-1/2 py-1.5 rounded-lg text-xs font-semibold transition">
+              Ciphertext MySQL
+            </button>
+          </div>
+        </div>
+
+        <div class="md:col-span-3">
+          <span class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            Encoding Ciphertext
+          </span>
+          <div class="inline-flex w-full rounded-xl bg-slate-100 p-1 border border-slate-200">
+            <button id="enc-hex" type="button"
+              class="w-1/2 py-1.5 rounded-lg text-xs font-semibold transition">
+              Hex
+            </button>
+            <button id="enc-base64" type="button"
+              class="w-1/2 py-1.5 rounded-lg text-xs font-semibold transition">
+              Base64
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Summary Metrics -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="stats-grid"></section>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex items-center gap-2 overflow-x-auto pb-1" aria-label="Modul HMIF">
+      <button data-tab="absensi" type="button"
+        class="tab-btn shrink-0 px-4 py-2.5 rounded-xl text-sm font-semibold border transition">
+        Absensi Agenda
+      </button>
+      <button data-tab="tugas" type="button"
+        class="tab-btn shrink-0 px-4 py-2.5 rounded-xl text-sm font-semibold border transition">
+        Pembagian Tugas
+      </button>
+      <button data-tab="arsip" type="button"
+        class="tab-btn shrink-0 px-4 py-2.5 rounded-xl text-sm font-semibold border transition">
+        Arsip Kegiatan
+      </button>
+      <button data-tab="github" type="button"
+        class="tab-btn shrink-0 px-4 py-2.5 rounded-xl text-sm font-semibold border transition">
+        Deploy GitHub Online
+      </button>
+    </nav>
+
+    <!-- Main Workspace -->
+    <div id="crud-workspace" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left: Table & Filters -->
+      <section class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+          <div>
+            <h2 id="table-title" class="text-base font-bold text-slate-900">absensi_agenda</h2>
+            <p id="table-subtitle" class="text-xs text-slate-500">Kolom terenkripsi memakai nonce unik per baris.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input id="search-input" type="search" placeholder="Cari data plaintext..."
+              class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 w-44 sm:w-48" />
+            <select id="filter-select" aria-label="Filter status atau media"
+              class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead id="table-head" class="bg-slate-50 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500"></thead>
+            <tbody id="table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+        <div id="empty-state" class="hidden p-8 text-center text-sm text-slate-500">
+          Tidak ada baris yang cocok dengan filter saat ini.
+        </div>
+      </section>
+
+      <!-- Right: Stream XOR Byte Inspector + SQL Query Log -->
+      <aside class="lg:col-span-5 space-y-6">
+        <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Inspektor Stream XOR</h3>
+              <p id="inspector-caption" class="text-xs text-slate-500">Pilih baris tabel untuk melihat operasi byte-demi-byte.</p>
+            </div>
+            <button id="btn-rekey-row" type="button"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
+              Acak Nonce
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-slate-500 font-medium mb-0.5">Nonce (8 byte acak)</div>
+              <div id="insp-nonce" class="font-mono text-slate-800 break-all">-</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-slate-500 font-medium mb-0.5">Tersimpan di MySQL (<code class="text-indigo-700">nonce:cipher</code>)</div>
+              <div id="insp-cipher" class="font-mono text-slate-800 break-all">-</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-slate-500 font-medium mb-0.5">Hasil Dekripsi dengan Kunci Aktif</div>
+              <div id="insp-plain" class="font-mono text-emerald-700 break-all">-</div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-xs font-mono">
+              <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th class="px-2.5 py-1.5 text-left">Idx</th>
+                  <th class="px-2.5 py-1.5 text-left">Plain</th>
+                  <th class="px-2.5 py-1.5 text-left">Keystream</th>
+                  <th class="px-2.5 py-1.5 text-left">XOR</th>
+                </tr>
+              </thead>
+              <tbody id="xor-bytes-body" class="divide-y divide-slate-100 tabular-nums"></tbody>
+            </table>
+          </div>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            Jangan pernah memakai ulang pasangan kunci + nonce pada Stream XOR: jika sama, <code class="text-slate-700">C1 ⊕ C2 = P1 ⊕ P2</code> membocorkan isi pesan. Tombol <strong>Acak Nonce</strong> membuktikan ciphertext berubah meski plaintext tetap.
+          </p>
+        </section>
+
+        <section class="bg-slate-900 text-slate-100 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold">Log Query MySQL</h3>
+            <button id="btn-clear-log" type="button"
+              class="text-xs text-slate-300 hover:text-white underline">
+              Bersihkan
+            </button>
+          </div>
+          <div id="sql-log" class="space-y-2 max-h-64 overflow-y-auto text-xs font-mono"></div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- GitHub Online Deployment Blueprint Tab -->
+    <section id="github-panel" class="hidden bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-5">
+      <div class="space-y-1">
+        <h2 class="text-lg font-bold text-slate-900">Alur 100% Online via GitHub (Tanpa Install Lokal)</h2>
+        <p class="text-sm text-slate-600">
+          Simulasi di tab lain berjalan langsung di browser. Saat siap memakai MySQL sungguhan, unggah arsip proyek Python Flask pendamping ke repositori GitHub lalu jalankan di cloud.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="text-xs font-bold text-indigo-700 uppercase">Langkah 1 · GitHub</div>
+          <h3 class="font-semibold text-slate-900">Buat Repo & Unggah File</h3>
+          <p class="text-slate-600 text-xs leading-relaxed">
+            Buka GitHub di browser, buat repo baru (mis. <code>hmif-xor-mysql</code>), pilih <strong>Add file → Upload files</strong>, lalu unggah isi arsip proyek.
+          </p>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="text-xs font-bold text-indigo-700 uppercase">Langkah 2 · Cloud MySQL</div>
+          <h3 class="font-semibold text-slate-900">Ambil Host, User, Port</h3>
+          <p class="text-slate-600 text-xs leading-relaxed">
+            Buat instance MySQL gratis di penyedia cloud (mis. Aiven atau TiDB Cloud), jalankan <code>schema.sql</code> di SQL editor web, dan simpan kredensial ke environment variable.
+          </p>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="text-xs font-bold text-indigo-700 uppercase">Langkah 3 · Web Runner</div>
+          <h3 class="font-semibold text-slate-900">GitHub Codespaces / PaaS</h3>
+          <p class="text-slate-600 text-xs leading-relaxed">
+            Buka <strong>Code → Codespaces</strong> di GitHub atau hubungkan repo ke Render. Set <code>HMIF_XOR_KEY</code> dan variabel <code>MYSQL_*</code>, jangan pernah commit kunci ke repo.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="border border-slate-200 rounded-xl overflow-hidden">
+          <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+            <span class="text-xs font-mono font-semibold text-slate-700">schema.sql</span>
+            <button data-copy="snippet-schema" type="button"
+              class="copy-btn text-xs font-semibold text-indigo-700 hover:underline">
+              Salin
+            </button>
+          </div>
+          <pre id="snippet-schema" class="p-3.5 text-xs bg-slate-900 text-slate-100 overflow-x-auto">CREATE TABLE absensi_agenda (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  agenda VARCHAR(120) NOT NULL,
+  nama_anggota VARCHAR(100) NOT NULL,
+  nim_enc TEXT NOT NULL,
+  status ENUM('Hadir','Izin','Sakit','Alfa') NOT NULL,
+  catatan_enc TEXT NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE tugas_pengurus (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  judul VARCHAR(140) NOT NULL,
+  pic VARCHAR(100) NOT NULL,
+  tenggat DATE NOT NULL,
+  prioritas ENUM('Tinggi','Sedang','Rendah') NOT NULL,
+  status ENUM('To-Do','Dikerjakan','Selesai') NOT NULL,
+  instruksi_enc TEXT NOT NULL
+);
+
+CREATE TABLE arsip_kegiatan (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  kegiatan VARCHAR(140) NOT NULL,
+  tanggal DATE NOT NULL,
+  kategori ENUM('LPJ','Notulensi','Proposal','Dokumentasi') NOT NULL,
+  penyimpanan ENUM('MySQL','Google Drive') NOT NULL,
+  tautan_enc TEXT NOT NULL
+);</pre>
+        </div>
+
+        <div class="border border-slate-200 rounded-xl overflow-hidden">
+          <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+            <span class="text-xs font-mono font-semibold text-slate-700">.github/workflows/ci.yml</span>
+            <button data-copy="snippet-ci" type="button"
+              class="copy-btn text-xs font-semibold text-indigo-700 hover:underline">
+              Salin
+            </button>
+          </div>
+          <pre id="snippet-ci" class="p-3.5 text-xs bg-slate-900 text-slate-100 overflow-x-auto">name: Uji Stream XOR
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Create / Edit Modal -->
+  <div id="form-modal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h2 id="modal-title" class="text-base font-bold text-slate-900">Tambah Baris</h2>
+        <button id="btn-close-modal" type="button" class="text-slate-500 hover:text-slate-800 text-sm font-semibold">
+          Tutup
+        </button>
+      </div>
+      <form id="record-form" class="p-5 space-y-3.5">
+        <div id="form-fields" class="space-y-3"></div>
+        <div class="pt-2 flex items-center justify-end gap-2">
+          <button id="btn-cancel-modal" type="button"
+            class="px-4 py-2 rounded-xl text-sm font-medium border border-slate-300 text-slate-700 hover:bg-slate-50">
+            Batal
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">
+            Enkripsi & Simpan
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="delete-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-sm p-5 space-y-4">
+      <h2 class="text-base font-bold text-slate-900">Hapus Baris MySQL?</h2>
+      <p id="delete-modal-text" class="text-sm text-slate-600">
+        Baris ini akan dihapus dari tabel simulasi.
+      </p>
+      <div class="flex justify-end gap-2">
+        <button id="btn-cancel-delete" type="button"
+          class="px-3.5 py-2 rounded-xl text-sm font-medium border border-slate-300 text-slate-700 hover:bg-slate-50">
+          Batal
+        </button>
+        <button id="btn-confirm-delete" type="button"
+          class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700">
+          DELETE
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg"></div>
+
+  <script>
+    // Synchronous SHA-256 (byte-identical to Python hashlib.sha256)
+    function sha256Bytes(msgBytes) {
+      const K = new Uint32Array([
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+      ]);
+      const bitLen = msgBytes.length * 8;
+      const paddedLen = Math.ceil((msgBytes.length + 9) / 64) * 64;
+      const padded = new Uint8Array(paddedLen);
+      padded.set(msgBytes);
+      padded[msgBytes.length] = 0x80;
+      const dv = new DataView(padded.buffer);
+      dv.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+      dv.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+      let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+      let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+      const w = new Uint32Array(64);
+      const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+      for (let i = 0; i < paddedLen; i += 64) {
+        for (let t = 0; t < 16; t++) w[t] = dv.getUint32(i + t * 4, false);
+        for (let t = 16; t < 64; t++) {
+          const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+          const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+          w[t] = (w[t - 16] + s0 + w[t - 7] + s1) >>> 0;
+        }
+        let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+        for (let t = 0; t < 64; t++) {
+          const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+          const ch = (e & f) ^ ((~e) & g);
+          const temp1 = (h + S1 + ch + K[t] + w[t]) >>> 0;
+          const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const temp2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + temp1) >>> 0;
+          d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+        }
+        h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+        h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+      }
+
+      const out = new Uint8Array(32);
+      const outDv = new DataView(out.buffer);
+      [h0, h1, h2, h3, h4, h5, h6, h7].forEach((val, idx) => outDv.setUint32(idx * 4, val, false));
+      return out;
+    }
+
+    const enc = new TextEncoder();
+    const dec = new TextDecoder("utf-8", { fatal: false });
+
+    function bytesToHex(bytes) {
+      return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    }
+    function hexToBytes(hex) {
+      const clean = (hex || "").replace(/[^0-9a-fA-F]/g, "");
+      const out = new Uint8Array(Math.floor(clean.length / 2));
+      for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+      return out;
+    }
+    function bytesToBase64(bytes) {
+      let bin = "";
+      bytes.forEach(b => { bin += String.fromCharCode(b); });
+      return btoa(bin);
+    }
+    function randomNonceHex(byteLen = 8) {
+      const buf = new Uint8Array(byteLen);
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(buf);
+      } else {
+        for (let i = 0; i < byteLen; i++) buf[i] = Math.floor(Math.random() * 256);
+      }
+      return bytesToHex(buf);
+    }
+    function deriveKeystream(key, nonceHex, length) {
+      const out = new Uint8Array(length);
+      let offset = 0;
+      let counter = 0;
+      while (offset < length) {
+        const block = sha256Bytes(enc.encode(`${key}:${nonceHex}:${counter}`));
+        const take = Math.min(block.length, length - offset);
+        out.set(block.subarray(0, take), offset);
+        offset += take;
+        counter += 1;
+      }
+      return out;
+    }
+    function encryptStreamXor(plaintext, key, nonceHex = randomNonceHex(8)) {
+      const plainBytes = enc.encode(plaintext || "");
+      const ks = deriveKeystream(key, nonceHex, plainBytes.length);
+      const cipherBytes = new Uint8Array(plainBytes.length);
+      for (let i = 0; i < plainBytes.length; i++) cipherBytes[i] = plainBytes[i] ^ ks[i];
+      return { nonceHex, cipherHex: bytesToHex(cipherBytes) };
+    }
+    function decryptStreamXor(nonceHex, cipherHex, key) {
+      const cipherBytes = hexToBytes(cipherHex);
+      const ks = deriveKeystream(key, nonceHex, cipherBytes.length);
+      const plainBytes = new Uint8Array(cipherBytes.length);
+      for (let i = 0; i < cipherBytes.length; i++) plainBytes[i] = cipherBytes[i] ^ ks[i];
+      return {
+        text: dec.decode(plainBytes),
+        plainBytes,
+        keystream: ks,
+        cipherBytes
+      };
+    }
+    function formatStoredCipher(nonceHex, cipherHex, format) {
+      if (format === "base64") {
+        return `${nonceHex}:${bytesToBase64(hexToBytes(cipherHex))}`;
+      }
+      return `${nonceHex}:${cipherHex}`;
+    }
+
+    const STORAGE_KEY = "himatika_xor_crud_state_v2";
+    const MASTER_SEED_KEY = "HIMATIKA-2026-KETUA-KUNCI";
+
+    function buildSeedData() {
+      const mkAbsensi = (id, agenda, nama, nim, status, catatan) => ({
+        id, agenda, nama, status,
+        nimEnc: encryptStreamXor(nim, MASTER_SEED_KEY),
+        catatanEnc: encryptStreamXor(catatan, MASTER_SEED_KEY)
+      });
+      const mkTugas = (id, judul, pic, tenggat, prioritas, status, instruksi) => ({
+        id, judul, pic, tenggat, prioritas, status,
+        instruksiEnc: encryptStreamXor(instruksi, MASTER_SEED_KEY)
+      });
+      const mkArsip = (id, kegiatan, tanggal, kategori, penyimpanan, tautan) => ({
+        id, kegiatan, tanggal, kategori, penyimpanan,
+        tautanEnc: encryptStreamXor(tautan, MASTER_SEED_KEY)
+      });
+      return {
+        nextId: { absensi: 20, tugas: 5, arsip: 4 },
+        absensi: [
+          mkAbsensi(1, "Rapat Pleno Himatika", "Catur Nugroho, S.Kom., M.Kom", "2010104001", "Hadir", "Pembina Himatika — arahan tata kelola arsip"),
+          mkAbsensi(2, "Rapat Pleno Himatika", "Rabiah Al-Adawiyah", "240401010065", "Hadir", "Ketua — memimpin rapat & pegang kunci XOR"),
+          mkAbsensi(3, "Rapat Pleno Himatika", "Samuel Binsar Aditya Simamora", "240401010275", "Hadir", "Wakil Ketua — koordinasi lintas divisi"),
+          mkAbsensi(4, "Rapat Pleno Himatika", "Vina Lestari", "240401010385", "Hadir", "Sekretaris 1 — notulensi rapat pleno"),
+          mkAbsensi(5, "Rapat Pleno Himatika", "Nadin Nadilah", "260401071001", "Hadir", "Sekretaris 2 — rekap presensi pengurus"),
+          mkAbsensi(6, "Rapat Pleno Himatika", "Dian Avila", "250401010377", "Hadir", "Bendahara — laporan kas periode berjalan"),
+          mkAbsensi(7, "Rapat Pleno Himatika", "M. Rendy Amril", "240401010288", "Hadir", "Ketua Stupport — kebutuhan teknis kegiatan"),
+          mkAbsensi(8, "Rapat Pleno Himatika", "Hikmah Indriyani", "250401010395", "Hadir", "Anggota Stupport — cek perangkat presentasi"),
+          mkAbsensi(9, "Rapat Pleno Himatika", "M. Naufal Adzim Ramadhan", "260401630042", "Hadir", "Anggota Stupport — dokumentasi jaringan"),
+          mkAbsensi(10, "Rapat Pleno Himatika", "Linawati", "260401010228", "Izin", "Anggota Stupport — jadwal praktikum sore"),
+          mkAbsensi(11, "Rapat Pleno Himatika", "Cut Evelyn Anwar", "250401010442", "Hadir", "Ketua PSDM — evaluasi kaderisasi"),
+          mkAbsensi(12, "Rapat Pleno Himatika", "Arsita Rahmawati Dewi", "240401010318", "Hadir", "Anggota PSDM — pendampingan anggota baru"),
+          mkAbsensi(13, "Rapat Pleno Himatika", "M. Dzaky Ghaly Ramdhani", "260401010316", "Hadir", "Anggota PSDM — logistik pelatihan"),
+          mkAbsensi(14, "Rapat Pleno Himatika", "Johan Sudanta Hla", "260401630027", "Sakit", "Anggota PSDM — surat izin menyusul"),
+          mkAbsensi(15, "Rapat Pleno Himatika", "Risma Diah Wulandari", "260401010315", "Hadir", "Anggota PSDM — rekap keaktifan divisi"),
+          mkAbsensi(16, "Rapat Pleno Himatika", "Raden Dimas Taufik Rahmat", "250401010460", "Hadir", "Ketua Intellogy — agenda riset & coding"),
+          mkAbsensi(17, "Rapat Pleno Himatika", "Fajar Mauludin", "260401010227", "Hadir", "Anggota Intellogy — materi Git & SQL"),
+          mkAbsensi(18, "Rapat Pleno Himatika", "Mochammad Wahyu R", "260401630016", "Hadir", "Anggota Intellogy — uji enkripsi Stream XOR"),
+          mkAbsensi(19, "Rapat Pleno Himatika", "Chandra Handika", "260401010340", "Hadir", "Anggota Intellogy — integrasi tautan Drive")
+        ],
+        tugas: [
+          mkTugas(1, "Siapkan perangkat & repositori GitHub", "M. Rendy Amril", "2026-12-12", "Tinggi", "Dikerjakan", "Divisi Stupport aktifkan branch protection main"),
+          mkTugas(2, "Susun alur onboarding pengurus baru", "Cut Evelyn Anwar", "2026-12-14", "Tinggi", "To-Do", "Divisi PSDM bagi mentor untuk angkatan 2026"),
+          mkTugas(3, "Uji round-trip Stream XOR + MySQL", "Raden Dimas Taufik Rahmat", "2026-12-16", "Sedang", "Dikerjakan", "Divisi Intellogy pastikan nonce unik tiap baris"),
+          mkTugas(4, "Arsipkan notulensi & daftar hadir", "Vina Lestari", "2026-12-18", "Sedang", "Selesai", "Sinkronkan PDF ke Google Drive & pointer MySQL")
+        ],
+        arsip: [
+          mkArsip(1, "Notulensi Rapat Pleno Himatika", "2026-12-06", "Notulensi", "MySQL", "mysql://arsip_kegiatan/blob/pleno_himatika"),
+          mkArsip(2, "LPJ Program Kerja PSDM", "2026-11-22", "LPJ", "Google Drive", "drive://Himatika-2026/LPJ-PSDM.pdf"),
+          mkArsip(3, "Proposal Kelas Riset Intellogy", "2026-12-01", "Proposal", "Google Drive", "drive://Himatika-2026/Proposal-Intellogy.docx")
+        ]
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      return buildSeedData();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      } catch (_) {}
+    }
+
+    let db = loadState();
+    let activeTab = "absensi";
+    let viewMode = "decrypted";
+    let cipherFormat = "hex";
+    let selectedRow = { table: "absensi", id: 1 };
+    let editingId = null;
+    let pendingDeleteId = null;
+    let sqlLogs = [];
+
+    function pushSql(op, sql) {
+      const time = new Date().toLocaleTimeString("id-ID", { hour12: false });
+      sqlLogs.unshift({ op, sql, time });
+      if (sqlLogs.length > 18) sqlLogs.pop();
+    }
+
+    function activeKey() {
+      return document.getElementById("secret-key-input").value;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add("hidden"), 2400);
+    }
+
+    function badgeClass(val) {
+      const map = {
+        Hadir: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        Selesai: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        Izin: "bg-sky-50 text-sky-700 border-sky-200",
+        Dikerjakan: "bg-indigo-50 text-indigo-700 border-indigo-200",
+        Sakit: "bg-amber-50 text-amber-700 border-amber-200",
+        Sedang: "bg-amber-50 text-amber-700 border-amber-200",
+        "To-Do": "bg-slate-100 text-slate-700 border-slate-200",
+        Rendah: "bg-slate-100 text-slate-700 border-slate-200",
+        Alfa: "bg-rose-50 text-rose-700 border-rose-200",
+        Tinggi: "bg-rose-50 text-rose-700 border-rose-200",
+        "Google Drive": "bg-emerald-50 text-emerald-700 border-emerald-200",
+        MySQL: "bg-indigo-50 text-indigo-700 border-indigo-200"
+      };
+      return map[val] || "bg-slate-100 text-slate-700 border-slate-200";
+    }
+
+    function renderStats() {
+      const hadir = db.absensi.filter(r => r.status === "Hadir").length;
+      const openTasks = db.tugas.filter(r => r.status !== "Selesai").length;
+      const driveCount = db.arsip.filter(r => r.penyimpanan === "Google Drive").length;
+      const totalRows = db.absensi.length + db.tugas.length + db.arsip.length;
+      const cards = [
+        { label: "Total Baris MySQL", value: totalRows, sub: "Semua kolom sensitif di-XOR" },
+        { label: "Kehadiran Tercatat", value: `${hadir}/${db.absensi.length}`, sub: "Status Hadir lintas agenda" },
+        { label: "Tugas Belum Selesai", value: openTasks, sub: "To-Do & Dikerjakan pengurus" },
+        { label: "Arsip Google Drive", value: `${driveCount}/${db.arsip.length}`, sub: "Sisanya disimpan di MySQL" }
+      ];
+      document.getElementById("stats-grid").innerHTML = cards.map(c => `
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">${c.label}</div>
+          <div class="mt-1 text-2xl font-bold text-slate-900 tabular-nums">${c.value}</div>
+          <div class="mt-0.5 text-xs text-slate-500">${c.sub}</div>
+        </div>
+      `).join("");
+    }
+
+    function syncControls() {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const active = btn.dataset.tab === activeTab;
+        btn.className = active
+          ? "tab-btn shrink-0 px-4 py-2.5 rounded-xl text-sm font-semibold border bg-indigo-600 text-white border-indigo-600 shadow-xs transition"
+          : "tab-btn shrink-0 px-4 py-2.5 rounded-xl text-sm font-semibold border bg-white text-slate-700 border-slate-200 hover:bg-slate-50 transition";
+      });
+      const modeActive = "w-1/2 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-xs transition";
+      const modeIdle = "w-1/2 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition";
+      document.getElementById("mode-decrypted").className = viewMode === "decrypted" ? modeActive : modeIdle;
+      document.getElementById("mode-ciphertext").className = viewMode === "ciphertext" ? modeActive : modeIdle;
+      document.getElementById("enc-hex").className = cipherFormat === "hex" ? modeActive : modeIdle;
+      document.getElementById("enc-base64").className = cipherFormat === "base64" ? modeActive : modeIdle;
+
+      const isGithub = activeTab === "github";
+      document.getElementById("crud-workspace").classList.toggle("hidden", isGithub);
+      document.getElementById("github-panel").classList.toggle("hidden", !isGithub);
+      document.getElementById("btn-open-create").classList.toggle("hidden", isGithub);
+    }
+
+    function populateFilterOptions() {
+      const select = document.getElementById("filter-select");
+      const prev = select.value;
+      const optionsByTab = {
+        absensi: [["ALL", "Semua status"], ["Hadir", "Hadir"], ["Izin", "Izin"], ["Sakit", "Sakit"], ["Alfa", "Alfa"]],
+        tugas: [["ALL", "Semua status"], ["To-Do", "To-Do"], ["Dikerjakan", "Dikerjakan"], ["Selesai", "Selesai"]],
+        arsip: [["ALL", "Semua media"], ["MySQL", "MySQL"], ["Google Drive", "Google Drive"]]
+      };
+      const opts = optionsByTab[activeTab] || [];
+      select.innerHTML = opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+      if (opts.some(([v]) => v === prev)) select.value = prev;
+    }
+
+    function primaryCipherField(tab, row) {
+      if (tab === "absensi") return { col: "catatan_enc", obj: row.catatanEnc };
+      if (tab === "tugas") return { col: "instruksi_enc", obj: row.instruksiEnc };
+      return { col: "tautan_enc", obj: row.tautanEnc };
+    }
+
+    function renderTable() {
+      if (activeTab === "github") return;
+      const key = activeKey();
+      const q = document.getElementById("search-input").value.trim().toLowerCase();
+      const filter = document.getElementById("filter-select").value;
+      const titles = {
+        absensi: ["absensi_agenda", "Kolom nim_enc dan catatan_enc dienkripsi Stream XOR."],
+        tugas: ["tugas_pengurus", "Kolom instruksi_enc dienkripsi Stream XOR sebelum INSERT/UPDATE."],
+        arsip: ["arsip_kegiatan", "Kolom tautan_enc menyimpan pointer Google Drive atau MySQL secara terenkripsi."]
+      };
+      document.getElementById("table-title").textContent = titles[activeTab][0];
+      document.getElementById("table-subtitle").textContent = titles[activeTab][1];
+
+      const head = document.getElementById("table-head");
+      const body = document.getElementById("table-body");
+      let rows = db[activeTab] || [];
+
+      if (activeTab === "absensi") {
+        head.innerHTML = `<tr>
+          <th class="px-4 py-3">Agenda & Anggota</th>
+          <th class="px-4 py-3">NIM (XOR)</th>
+          <th class="px-4 py-3">Status</th>
+          <th class="px-4 py-3">Catatan (XOR)</th>
+          <th class="px-4 py-3 text-right">Aksi</th>
+        </tr>`;
+        rows = rows.filter(r => {
+          if (filter !== "ALL" && r.status !== filter) return false;
+          if (!q) return true;
+          const nim = decryptStreamXor(r.nimEnc.nonceHex, r.nimEnc.cipherHex, key).text;
+          const cat = decryptStreamXor(r.catatanEnc.nonceHex, r.catatanEnc.cipherHex, key).text;
+          return `${r.agenda} ${r.nama} ${nim} ${cat}`.toLowerCase().includes(q);
+        });
+        body.innerHTML = rows.map(r => {
+          const nimTxt = viewMode === "decrypted"
+            ? decryptStreamXor(r.nimEnc.nonceHex, r.nimEnc.cipherHex, key).text
+            : formatStoredCipher(r.nimEnc.nonceHex, r.nimEnc.cipherHex, cipherFormat);
+          const catTxt = viewMode === "decrypted"
+            ? decryptStreamXor(r.catatanEnc.nonceHex, r.catatanEnc.cipherHex, key).text
+            : formatStoredCipher(r.catatanEnc.nonceHex, r.catatanEnc.cipherHex, cipherFormat);
+          const sel = selectedRow.table === "absensi" && selectedRow.id === r.id ? "bg-indigo-50/70" : "hover:bg-slate-50";
+          return `<tr data-row-id="${r.id}" class="${sel} cursor-pointer transition">
+            <td class="px-4 py-3 align-top">
+              <div class="font-semibold text-slate-900">${escapeHtml(r.nama)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(r.agenda)}</div>
+            </td>
+            <td class="px-4 py-3 align-top font-mono text-xs text-slate-700 max-w-[130px] break-all">${escapeHtml(nimTxt)}</td>
+            <td class="px-4 py-3 align-top">
+              <button data-cycle-id="${r.id}" type="button" title="Klik untuk ganti status"
+                class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeClass(r.status)}">
+                ${escapeHtml(r.status)}
+              </button>
+            </td>
+            <td class="px-4 py-3 align-top text-xs ${viewMode === "ciphertext" ? "font-mono text-indigo-700 break-all" : "text-slate-700 break-words"} max-w-[180px]">${escapeHtml(catTxt)}</td>
+            <td class="px-4 py-3 align-top text-right whitespace-nowrap space-x-2">
+              <button data-edit-id="${r.id}" type="button" class="text-xs font-semibold text-indigo-700 hover:underline">Edit</button>
+              <button data-del-id="${r.id}" type="button" class="text-xs font-semibold text-rose-700 hover:underline">Hapus</button>
+            </td>
+          </tr>`;
+        }).join("");
+      } else if (activeTab === "tugas") {
+        head.innerHTML = `<tr>
+          <th class="px-4 py-3">Tugas & PIC</th>
+          <th class="px-4 py-3">Tenggat</th>
+          <th class="px-4 py-3">Status</th>
+          <th class="px-4 py-3">Instruksi (XOR)</th>
+          <th class="px-4 py-3 text-right">Aksi</th>
+        </tr>`;
+        rows = rows.filter(r => {
+          if (filter !== "ALL" && r.status !== filter) return false;
+          if (!q) return true;
+          const ins = decryptStreamXor(r.instruksiEnc.nonceHex, r.instruksiEnc.cipherHex, key).text;
+          return `${r.judul} ${r.pic} ${r.prioritas} ${ins}`.toLowerCase().includes(q);
+        });
+        body.innerHTML = rows.map(r => {
+          const insTxt = viewMode === "decrypted"
+            ? decryptStreamXor(r.instruksiEnc.nonceHex, r.instruksiEnc.cipherHex, key).text
+            : formatStoredCipher(r.instruksiEnc.nonceHex, r.instruksiEnc.cipherHex, cipherFormat);
+          const sel = selectedRow.table === "tugas" && selectedRow.id === r.id ? "bg-indigo-50/70" : "hover:bg-slate-50";
+          return `<tr data-row-id="${r.id}" class="${sel} cursor-pointer transition">
+            <td class="px-4 py-3 align-top">
+              <div class="font-semibold text-slate-900">${escapeHtml(r.judul)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(r.pic)} · <span class="font-medium">${escapeHtml(r.prioritas)}</span></div>
+            </td>
+            <td class="px-4 py-3 align-top font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">${escapeHtml(r.tenggat)}</td>
+            <td class="px-4 py-3 align-top">
+              <button data-cycle-id="${r.id}" type="button" title="Klik untuk ganti status"
+                class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeClass(r.status)}">
+                ${escapeHtml(r.status)}
+              </button>
+            </td>
+            <td class="px-4 py-3 align-top text-xs ${viewMode === "ciphertext" ? "font-mono text-indigo-700 break-all" : "text-slate-700 break-words"} max-w-[190px]">${escapeHtml(insTxt)}</td>
+            <td class="px-4 py-3 align-top text-right whitespace-nowrap space-x-2">
+              <button data-edit-id="${r.id}" type="button" class="text-xs font-semibold text-indigo-700 hover:underline">Edit</button>
+              <button data-del-id="${r.id}" type="button" class="text-xs font-semibold text-rose-700 hover:underline">Hapus</button>
+            </td>
+          </tr>`;
+        }).join("");
+      } else {
+        head.innerHTML = `<tr>
+          <th class="px-4 py-3">Kegiatan</th>
+          <th class="px-4 py-3">Tanggal</th>
+          <th class="px-4 py-3">Media</th>
+          <th class="px-4 py-3">Tautan / Ref (XOR)</th>
+          <th class="px-4 py-3 text-right">Aksi</th>
+        </tr>`;
+        rows = rows.filter(r => {
+          if (filter !== "ALL" && r.penyimpanan !== filter) return false;
+          if (!q) return true;
+          const ref = decryptStreamXor(r.tautanEnc.nonceHex, r.tautanEnc.cipherHex, key).text;
+          return `${r.kegiatan} ${r.kategori} ${r.penyimpanan} ${ref}`.toLowerCase().includes(q);
+        });
+        body.innerHTML = rows.map(r => {
+          const refTxt = viewMode === "decrypted"
+            ? decryptStreamXor(r.tautanEnc.nonceHex, r.tautanEnc.cipherHex, key).text
+            : formatStoredCipher(r.tautanEnc.nonceHex, r.tautanEnc.cipherHex, cipherFormat);
+          const sel = selectedRow.table === "arsip" && selectedRow.id === r.id ? "bg-indigo-50/70" : "hover:bg-slate-50";
+          return `<tr data-row-id="${r.id}" class="${sel} cursor-pointer transition">
+            <td class="px-4 py-3 align-top">
+              <div class="font-semibold text-slate-900">${escapeHtml(r.kegiatan)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(r.kategori)}</div>
+            </td>
+            <td class="px-4 py-3 align-top font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">${escapeHtml(r.tanggal)}</td>
+            <td class="px-4 py-3 align-top">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeClass(r.penyimpanan)}">
+                ${escapeHtml(r.penyimpanan)}
+              </span>
+            </td>
+            <td class="px-4 py-3 align-top text-xs font-mono ${viewMode === "ciphertext" ? "text-indigo-700" : "text-slate-700"} max-w-[190px] break-all">${escapeHtml(refTxt)}</td>
+            <td class="px-4 py-3 align-top text-right whitespace-nowrap space-x-2">
+              <button data-edit-id="${r.id}" type="button" class="text-xs font-semibold text-indigo-700 hover:underline">Edit</button>
+              <button data-del-id="${r.id}" type="button" class="text-xs font-semibold text-rose-700 hover:underline">Hapus</button>
+            </td>
+          </tr>`;
+        }).join("");
+      }
+
+      document.getElementById("empty-state").classList.toggle("hidden", rows.length > 0);
+    }
+
+    function renderInspector() {
+      const list = db[selectedRow.table] || [];
+      const row = list.find(r => r.id === selectedRow.id) || list[0];
+      if (!row) {
+        document.getElementById("insp-nonce").textContent = "-";
+        document.getElementById("insp-cipher").textContent = "-";
+        document.getElementById("insp-plain").textContent = "-";
+        document.getElementById("xor-bytes-body").innerHTML = "";
+        return;
+      }
+      selectedRow.id = row.id;
+      const { col, obj } = primaryCipherField(selectedRow.table, row);
+      const res = decryptStreamXor(obj.nonceHex, obj.cipherHex, activeKey());
+      document.getElementById("inspector-caption").textContent =
+        `Baris #${row.id} pada kolom ${col} (8 byte pertama).`;
+      document.getElementById("insp-nonce").textContent = obj.nonceHex;
+      document.getElementById("insp-cipher").textContent = formatStoredCipher(obj.nonceHex, obj.cipherHex, cipherFormat);
+      document.getElementById("insp-plain").textContent = res.text || "(kosong)";
+
+      const count = Math.min(8, res.plainBytes.length);
+      let html = "";
+      for (let i = 0; i < count; i++) {
+        const pb = res.plainBytes[i];
+        const kb = res.keystream[i];
+        const cb = res.cipherBytes[i];
+        const ch = pb >= 32 && pb <= 126 ? String.fromCharCode(pb) : "·";
+        html += `<tr>
+          <td class="px-2.5 py-1 text-slate-500">${i}</td>
+          <td class="px-2.5 py-1">0x${pb.toString(16).padStart(2, "0")} <span class="text-slate-500">'${escapeHtml(ch)}'</span></td>
+          <td class="px-2.5 py-1 text-indigo-700">0x${kb.toString(16).padStart(2, "0")}</td>
+          <td class="px-2.5 py-1 font-semibold text-slate-900">0x${cb.toString(16).padStart(2, "0")}</td>
+        </tr>`;
+      }
+      document.getElementById("xor-bytes-body").innerHTML = html || `<tr><td colspan="4" class="px-2.5 py-2 text-slate-500">Tidak ada byte.</td></tr>`;
+    }
+
+    function renderSqlLog() {
+      const box = document.getElementById("sql-log");
+      if (!sqlLogs.length) {
+        box.innerHTML = `<div class="text-slate-400">Belum ada query. Tambah, ubah, atau hapus baris untuk melihat SQL terparameterisasi.</div>`;
+        return;
+      }
+      const badge = {
+        INSERT: "text-emerald-400",
+        SELECT: "text-sky-400",
+        UPDATE: "text-amber-400",
+        DELETE: "text-rose-400"
+      };
+      box.innerHTML = sqlLogs.map(item => `
+        <div class="p-2.5 rounded-xl bg-slate-800/90 border border-slate-700/80 space-y-1">
+          <div class="flex justify-between text-[11px]">
+            <span class="font-bold ${badge[item.op] || "text-slate-300"}">${item.op}</span>
+            <span class="text-slate-400">${item.time}</span>
+          </div>
+          <div class="text-slate-100 break-all">${escapeHtml(item.sql)}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderAll() {
+      renderStats();
+      syncControls();
+      renderTable();
+      renderInspector();
+      renderSqlLog();
+    }
+
+    function openFormModal(id = null) {
+      editingId = id;
+      const key = activeKey();
+      const existing = id ? db[activeTab].find(r => r.id === id) : null;
+      const fieldsEl = document.getElementById("form-fields");
+      document.getElementById("modal-title").textContent = existing ? `Edit Baris #${id}` : "Tambah Baris Baru";
+
+      const inp = (name, label, value = "", type = "text") => `
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1" for="f-${name}">${label}</label>
+          <input id="f-${name}" name="${name}" type="${type}" required value="${escapeHtml(value)}"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>`;
+      const sel = (name, label, opts, current) => `
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1" for="f-${name}">${label}</label>
+          <select id="f-${name}" name="${name}"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            ${opts.map(o => `<option value="${o}" ${o === current ? "selected" : ""}>${o}</option>`).join("")}
+          </select>
+        </div>`;
+
+      if (activeTab === "absensi") {
+        const nim = existing ? decryptStreamXor(existing.nimEnc.nonceHex, existing.nimEnc.cipherHex, key).text : "";
+        const cat = existing ? decryptStreamXor(existing.catatanEnc.nonceHex, existing.catatanEnc.cipherHex, key).text : "";
+        fieldsEl.innerHTML =
+          inp("agenda", "Nama Agenda", existing?.agenda || "Rapat Mingguan HMIF") +
+          inp("nama", "Nama Anggota", existing?.nama || "") +
+          inp("nim", "NIM (dienkripsi Stream XOR)", nim) +
+          sel("status", "Status Kehadiran", ["Hadir", "Izin", "Sakit", "Alfa"], existing?.status || "Hadir") +
+          inp("catatan", "Catatan (dienkripsi Stream XOR)", cat);
+      } else if (activeTab === "tugas") {
+        const ins = existing ? decryptStreamXor(existing.instruksiEnc.nonceHex, existing.instruksiEnc.cipherHex, key).text : "";
+        fieldsEl.innerHTML =
+          inp("judul", "Judul Tugas", existing?.judul || "") +
+          inp("pic", "Penanggung Jawab (PIC)", existing?.pic || "") +
+          inp("tenggat", "Tenggat", existing?.tenggat || "2026-12-18", "date") +
+          sel("prioritas", "Prioritas", ["Tinggi", "Sedang", "Rendah"], existing?.prioritas || "Sedang") +
+          sel("status", "Status", ["To-Do", "Dikerjakan", "Selesai"], existing?.status || "To-Do") +
+          inp("instruksi", "Instruksi Detail (dienkripsi Stream XOR)", ins);
+      } else {
+        const ref = existing ? decryptStreamXor(existing.tautanEnc.nonceHex, existing.tautanEnc.cipherHex, key).text : "";
+        fieldsEl.innerHTML =
+          inp("kegiatan", "Nama Kegiatan", existing?.kegiatan || "") +
+          inp("tanggal", "Tanggal", existing?.tanggal || "2026-12-06", "date") +
+          sel("kategori", "Kategori Arsip", ["LPJ", "Notulensi", "Proposal", "Dokumentasi"], existing?.kategori || "Notulensi") +
+          sel("penyimpanan", "Lokasi Penyimpanan", ["Google Drive", "MySQL"], existing?.penyimpanan || "Google Drive") +
+          inp("tautan", "Tautan Drive / Pointer MySQL (dienkripsi Stream XOR)", ref);
+      }
+      document.getElementById("form-modal").classList.remove("hidden");
+    }
+
+    function closeFormModal() {
+      document.getElementById("form-modal").classList.add("hidden");
+      editingId = null;
+    }
+
+    function buildSqlDump() {
+      const escSql = s => String(s).replace(/'/g, "''");
+      const lines = ["-- HMIF Console MySQL Dump (kolom sensitif terenkripsi Stream XOR)", ""];
+      db.absensi.forEach(r => {
+        const nim = `${r.nimEnc.nonceHex}:${r.nimEnc.cipherHex}`;
+        const cat = `${r.catatanEnc.nonceHex}:${r.catatanEnc.cipherHex}`;
+        lines.push(`INSERT INTO absensi_agenda (id, agenda, nama_anggota, nim_enc, status, catatan_enc) VALUES (${r.id}, '${escSql(r.agenda)}', '${escSql(r.nama)}', '${nim}', '${r.status}', '${cat}');`);
+      });
+      lines.push("");
+      db.tugas.forEach(r => {
+        const ins = `${r.instruksiEnc.nonceHex}:${r.instruksiEnc.cipherHex}`;
+        lines.push(`INSERT INTO tugas_pengurus (id, judul, pic, tenggat, prioritas, status, instruksi_enc) VALUES (${r.id}, '${escSql(r.judul)}', '${escSql(r.pic)}', '${r.tenggat}', '${r.prioritas}', '${r.status}', '${ins}');`);
+      });
+      lines.push("");
+      db.arsip.forEach(r => {
+        const ref = `${r.tautanEnc.nonceHex}:${r.tautanEnc.cipherHex}`;
+        lines.push(`INSERT INTO arsip_kegiatan (id, kegiatan, tanggal, kategori, penyimpanan, tautan_enc) VALUES (${r.id}, '${escSql(r.kegiatan)}', '${r.tanggal}', '${r.kategori}', '${r.penyimpanan}', '${ref}');`);
+      });
+      return lines.join("\n");
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("Disalin ke clipboard")).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); showToast("Disalin ke clipboard"); } catch (_) {}
+      ta.remove();
+    }
+
+    // Event bindings
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeTab = btn.dataset.tab;
+        if (activeTab !== "github") {
+          populateFilterOptions();
+          const first = db[activeTab][0];
+          if (first) selectedRow = { table: activeTab, id: first.id };
+          pushSql("SELECT", `SELECT * FROM ${activeTab === "absensi" ? "absensi_agenda" : activeTab === "tugas" ? "tugas_pengurus" : "arsip_kegiatan"} ORDER BY id DESC;`);
+        }
+        renderAll();
+      });
+    });
+
+    document.getElementById("secret-key-input").addEventListener("input", () => {
+      renderTable();
+      renderInspector();
+    });
+    document.getElementById("btn-wrong-key").addEventListener("click", () => {
+      const input = document.getElementById("secret-key-input");
+      input.value = input.value === MASTER_SEED_KEY ? "KUNCI-SALAH-999" : MASTER_SEED_KEY;
+      viewMode = "decrypted";
+      renderAll();
+      showToast(input.value === MASTER_SEED_KEY ? "Kunci ketua dipulihkan" : "Kunci diubah: hasil dekripsi rusak");
+    });
+    document.getElementById("mode-decrypted").addEventListener("click", () => { viewMode = "decrypted"; renderAll(); });
+    document.getElementById("mode-ciphertext").addEventListener("click", () => { viewMode = "ciphertext"; renderAll(); });
+    document.getElementById("enc-hex").addEventListener("click", () => { cipherFormat = "hex"; renderAll(); });
+    document.getElementById("enc-base64").addEventListener("click", () => { cipherFormat = "base64"; renderAll(); });
+    document.getElementById("search-input").addEventListener("input", renderTable);
+    document.getElementById("filter-select").addEventListener("change", renderTable);
+    document.getElementById("btn-open-create").addEventListener("click", () => openFormModal(null));
+    document.getElementById("btn-close-modal").addEventListener("click", closeFormModal);
+    document.getElementById("btn-cancel-modal").addEventListener("click", closeFormModal);
+    document.getElementById("btn-clear-log").addEventListener("click", () => { sqlLogs = []; renderSqlLog(); });
+
+    document.getElementById("btn-reset-data").addEventListener("click", () => {
+      db = buildSeedData();
+      document.getElementById("secret-key-input").value = MASTER_SEED_KEY;
+      saveState();
+      selectedRow = { table: activeTab === "github" ? "absensi" : activeTab, id: 1 };
+      pushSql("SELECT", "-- Data contoh & kunci ketua dipulihkan");
+      renderAll();
+      showToast("Data contoh dipulihkan");
+    });
+
+    document.getElementById("btn-export-sql").addEventListener("click", () => {
+      const dump = buildSqlDump();
+      const blob = new Blob([dump], { type: "application/sql" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "hmif_xor_dump.sql";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Dump hmif_xor_dump.sql diunduh");
+    });
+
+    document.getElementById("btn-rekey-row").addEventListener("click", () => {
+      const list = db[selectedRow.table] || [];
+      const row = list.find(r => r.id === selectedRow.id);
+      if (!row) return;
+      const key = activeKey();
+      const target = primaryCipherField(selectedRow.table, row);
+      const plain = decryptStreamXor(target.obj.nonceHex, target.obj.cipherHex, key).text;
+      const fresh = encryptStreamXor(plain, key);
+      if (selectedRow.table === "absensi") row.catatanEnc = fresh;
+      else if (selectedRow.table === "tugas") row.instruksiEnc = fresh;
+      else row.tautanEnc = fresh;
+      saveState();
+      pushSql("UPDATE", `UPDATE ${selectedRow.table} SET ${target.col} = '${fresh.nonceHex}:${fresh.cipherHex.slice(0, 16)}...' WHERE id = ${row.id};`);
+      renderAll();
+      showToast("Nonce diacak: ciphertext baru dihasilkan");
+    });
+
+    document.getElementById("record-form").addEventListener("submit", e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const key = activeKey();
+      const isEdit = editingId !== null;
+
+      if (activeTab === "absensi") {
+        const rec = {
+          id: isEdit ? editingId : db.nextId.absensi++,
+          agenda: String(fd.get("agenda")).trim(),
+          nama: String(fd.get("nama")).trim(),
+          status: String(fd.get("status")),
+          nimEnc: encryptStreamXor(String(fd.get("nim")).trim(), key),
+          catatanEnc: encryptStreamXor(String(fd.get("catatan")).trim(), key)
+        };
+        if (isEdit) {
+          const idx = db.absensi.findIndex(r => r.id === editingId);
+          if (idx >= 0) db.absensi[idx] = rec;
+          pushSql("UPDATE", `UPDATE absensi_agenda SET status='${rec.status}', catatan_enc='${rec.catatanEnc.nonceHex}:...' WHERE id=${rec.id};`);
+        } else {
+          db.absensi.unshift(rec);
+          pushSql("INSERT", `INSERT INTO absensi_agenda (agenda, nama_anggota, nim_enc, status, catatan_enc) VALUES (?, ?, ?, ?, ?); -- nonce=${rec.catatanEnc.nonceHex}`);
+        }
+        selectedRow = { table: "absensi", id: rec.id };
+      } else if (activeTab === "tugas") {
+        const rec = {
+          id: isEdit ? editingId : db.nextId.tugas++,
+          judul: String(fd.get("judul")).trim(),
+          pic: String(fd.get("pic")).trim(),
+          tenggat: String(fd.get("tenggat")),
+          prioritas: String(fd.get("prioritas")),
+          status: String(fd.get("status")),
+          instruksiEnc: encryptStreamXor(String(fd.get("instruksi")).trim(), key)
+        };
+        if (isEdit) {
+          const idx = db.tugas.findIndex(r => r.id === editingId);
+          if (idx >= 0) db.tugas[idx] = rec;
+          pushSql("UPDATE", `UPDATE tugas_pengurus SET status='${rec.status}', instruksi_enc='${rec.instruksiEnc.nonceHex}:...' WHERE id=${rec.id};`);
+        } else {
+          db.tugas.unshift(rec);
+          pushSql("INSERT", `INSERT INTO tugas_pengurus (judul, pic, tenggat, prioritas, status, instruksi_enc) VALUES (?, ?, ?, ?, ?, ?); -- nonce=${rec.instruksiEnc.nonceHex}`);
+        }
+        selectedRow = { table: "tugas", id: rec.id };
+      } else {
+        const rec = {
+          id: isEdit ? editingId : db.nextId.arsip++,
+          kegiatan: String(fd.get("kegiatan")).trim(),
+          tanggal: String(fd.get("tanggal")),
+          kategori: String(fd.get("kategori")),
+          penyimpanan: String(fd.get("penyimpanan")),
+          tautanEnc: encryptStreamXor(String(fd.get("tautan")).trim(), key)
+        };
+        if (isEdit) {
+          const idx = db.arsip.findIndex(r => r.id === editingId);
+          if (idx >= 0) db.arsip[idx] = rec;
+          pushSql("UPDATE", `UPDATE arsip_kegiatan SET penyimpanan='${rec.penyimpanan}', tautan_enc='${rec.tautanEnc.nonceHex}:...' WHERE id=${rec.id};`);
+        } else {
+          db.arsip.unshift(rec);
+          pushSql("INSERT", `INSERT INTO arsip_kegiatan (kegiatan, tanggal, kategori, penyimpanan, tautan_enc) VALUES (?, ?, ?, ?, ?); -- nonce=${rec.tautanEnc.nonceHex}`);
+        }
+        selectedRow = { table: "arsip", id: rec.id };
+      }
+
+      saveState();
+      closeFormModal();
+      renderAll();
+      showToast(isEdit ? "Baris diperbarui" : "Baris terenkripsi ditambahkan");
+    });
+
+    document.getElementById("table-body").addEventListener("click", e => {
+      const cycleBtn = e.target.closest("[data-cycle-id]");
+      if (cycleBtn) {
+        e.stopPropagation();
+        const id = Number(cycleBtn.dataset.cycleId);
+        const row = db[activeTab].find(r => r.id === id);
+        if (!row) return;
+        const order = activeTab === "absensi" ? ["Hadir", "Izin", "Sakit", "Alfa"] : ["To-Do", "Dikerjakan", "Selesai"];
+        row.status = order[(order.indexOf(row.status) + 1) % order.length];
+        saveState();
+        pushSql("UPDATE", `UPDATE ${activeTab} SET status='${row.status}' WHERE id=${id};`);
+        renderAll();
+        return;
+      }
+      const editBtn = e.target.closest("[data-edit-id]");
+      if (editBtn) {
+        e.stopPropagation();
+        openFormModal(Number(editBtn.dataset.editId));
+        return;
+      }
+      const delBtn = e.target.closest("[data-del-id]");
+      if (delBtn) {
+        e.stopPropagation();
+        pendingDeleteId = Number(delBtn.dataset.delId);
+        document.getElementById("delete-modal-text").textContent = `Hapus baris #${pendingDeleteId} dari tabel ${activeTab}?`;
+        document.getElementById("delete-modal").classList.remove("hidden");
+        return;
+      }
+      const tr = e.target.closest("tr[data-row-id]");
+      if (tr) {
+        selectedRow = { table: activeTab, id: Number(tr.dataset.rowId) };
+        renderTable();
+        renderInspector();
+      }
+    });
+
+    document.getElementById("btn-cancel-delete").addEventListener("click", () => {
+      pendingDeleteId = null;
+      document.getElementById("delete-modal").classList.add("hidden");
+    });
+    document.getElementById("btn-confirm-delete").addEventListener("click", () => {
+      if (pendingDeleteId !== null) {
+        db[activeTab] = db[activeTab].filter(r => r.id !== pendingDeleteId);
+        saveState();
+        pushSql("DELETE", `DELETE FROM ${activeTab} WHERE id=${pendingDeleteId};`);
+        const first = db[activeTab][0];
+        selectedRow = { table: activeTab, id: first ? first.id : 0 };
+        pendingDeleteId = null;
+        document.getElementById("delete-modal").classList.add("hidden");
+        renderAll();
+        showToast("Baris dihapus");
+      }
+    });
+
+    document.querySelectorAll(".copy-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const src = document.getElementById(btn.dataset.copy);
+        if (src) copyText(src.textContent);
+      });
+    });
+
+    populateFilterOptions();
+    pushSql("SELECT", "SELECT * FROM absensi_agenda ORDER BY id DESC;");
+    renderAll();
+  </script>
+</body>
+</html>
